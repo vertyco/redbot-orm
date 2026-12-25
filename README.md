@@ -52,7 +52,7 @@ pip install redbot-orm
    redbot-orm scaffold .
    ```
 
-   This creates the `db/` folder, Piccolo config files, migrations directory, and a starter `build.py` script. The generated `piccolo_conf.py` automatically switches between SQLite and Postgres depending on which environment variables are present.
+   This creates the `db/` folder, Piccolo config files, migrations directory, and a starter `build.py` script. The generated `piccolo_conf.py` uses Postgres when you pass a `config` to the redbot-orm functions, and SQLite when you don't.
 
 2. **Define your tables** in `db/tables.py`:
 

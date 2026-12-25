@@ -13,6 +13,8 @@ import pytest
 
 from redbot_orm import (
     create_migrations,
+    get_env,
+    register_cog,
     reverse_migration,
     run_migrations,
     run_shell,
@@ -161,3 +163,22 @@ def test_reverse_migration_undoes_a_migration_that_ran(cog: Path) -> None:
     assert has_example_table(cog)
     output = asyncio.run(reverse_migration(cog, timestamp=migration_id[1]))
     assert not has_example_table(cog), output
+
+
+def test_sqlite_cog_ignores_postgres_variables(
+    cog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new_migration(cog, "initial", False)
+    # Nothing listens on port 1, so picking Postgres fails on every machine
+    monkeypatch.setenv("POSTGRES_HOST", "localhost")
+    monkeypatch.setenv("POSTGRES_PORT", "1")
+    asyncio.run(register_cog(cog, []))
+    assert has_example_table(cog)
+
+
+def test_own_piccolo_conf_keeps_postgres_variables(
+    cog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PICCOLO_CONF", "my_piccolo_conf")
+    monkeypatch.setenv("POSTGRES_HOST", "db.example.com")
+    assert get_env(cog)["POSTGRES_HOST"] == "db.example.com"

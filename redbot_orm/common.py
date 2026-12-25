@@ -70,6 +70,10 @@ def get_env(
     if "PICCOLO_CONF" not in env:
         # Dont want to overwrite the user's config
         env["PICCOLO_CONF"] = "db.piccolo_conf"
+        if postgres_config is None:
+            # The scaffolded config picks Postgres if any of these are set
+            for key in [key for key in env if key.startswith("POSTGRES_")]:
+                del env[key]
     env["APP_NAME"] = get_root(cog_instance).stem
 
     # Let the subprocess import everything this process can. In a running bot,

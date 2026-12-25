@@ -126,7 +126,7 @@ class SQLiteCog(commands.Cog):
 
 ### PostgreSQL Example
 
-PostgreSQL offers better performance for high-traffic bots and advanced features like JSON columns and full-text search.
+PostgreSQL offers better performance for high-traffic bots and advanced features like JSON columns and full-text search. Postgres 13 or newer is required.
 
 ```python
 from redbot.core import commands
@@ -163,7 +163,6 @@ class PostgresCog(commands.Cog):
             config=config,
             max_size=10,
             min_size=1,
-            extensions=("uuid-ossp",),
         )
 
     async def cog_unload(self) -> None:
@@ -253,7 +252,7 @@ async def register_cog(
     skip_migrations: bool = False,
     max_size: int = 20,
     min_size: int = 1,
-    extensions: Sequence[str] = ("uuid-ossp",),
+    extensions: Sequence[str] = (),
 ) -> PostgresEngine | SQLiteEngine
 ```
 
@@ -265,7 +264,7 @@ async def register_cog(
 | `trace` | Enable `--trace` flag for migration commands |
 | `skip_migrations` | Skip automatic migration execution |
 | `max_size` / `min_size` | Postgres connection pool sizing (ignored for SQLite) |
-| `extensions` | Postgres extensions to enable, e.g. `("uuid-ossp",)` |
+| `extensions` | Postgres extensions to enable, e.g. `("pg_trgm",)`. None are enabled by default |
 
 **Returns:** A fully initialized `PostgresEngine` or `SQLiteEngine` with all tables bound.
 

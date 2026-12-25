@@ -32,12 +32,10 @@ async def register_cog(
     skip_migrations: bool = False,
     max_size: int = 20,
     min_size: int = 1,
-    extensions: tuple[str, ...] = ("uuid-ossp",),
+    extensions: tuple[str, ...] = (),
 ) -> Engine:
     config = _normalize_config(config)
-    if config is None and (
-        max_size != 20 or min_size != 1 or extensions != ("uuid-ossp",)
-    ):
+    if config is None and (max_size != 20 or min_size != 1 or extensions):
         raise ValueError("Postgres options can only be used when a config is provided.")
     if config is not None:
         return await postgres_impl.register_cog(

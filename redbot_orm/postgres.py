@@ -25,7 +25,7 @@ async def register_cog(
     max_size: int = 20,
     min_size: int = 1,
     skip_migrations: bool = False,
-    extensions: Sequence[str] = ("uuid-ossp",),
+    extensions: Sequence[str] = (),
 ) -> PostgresEngine:
     """Registers a Discord cog with a database connection and runs migrations.
 
@@ -37,7 +37,7 @@ async def register_cog(
         max_size (int, optional): Maximum size of the database connection pool. Defaults to 20.
         min_size (int, optional): Minimum size of the database connection pool. Defaults to 1.
         skip_migrations (bool, optional): Whether to skip running migrations. Defaults to False.
-        extensions (Sequence[str], optional): Postgres extensions to enable. Defaults to ("uuid-ossp",).
+        extensions (Sequence[str], optional): Postgres extensions to enable. Defaults to none.
 
     Raises:
         UNCPathError: If the cog path is a UNC path, which is not supported.

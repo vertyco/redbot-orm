@@ -165,6 +165,15 @@ def test_reverse_migration_undoes_a_migration_that_ran(cog: Path) -> None:
     assert not has_example_table(cog), output
 
 
+def test_failed_migration_output_has_no_color_codes(cog: Path) -> None:
+    new_migration(cog, "initial", False)
+    with closing(sqlite3.connect(cog / "db.sqlite")) as db:
+        db.execute("CREATE TABLE example (id INTEGER)")
+    output = asyncio.run(run_migrations(cog))
+    assert "already exists" in output
+    assert "\x1b" not in output
+
+
 def test_sqlite_cog_ignores_postgres_variables(
     cog: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

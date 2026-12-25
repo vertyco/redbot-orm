@@ -1,8 +1,9 @@
-from piccolo.columns import ForeignKey, Varchar
+from piccolo.columns import UUID, ForeignKey, Varchar
 from piccolo.table import Table, sort_table_classes
 
 
 class Thing(Table):
+    id = UUID(primary_key=True)
     name = Varchar(length=50)
 
 

@@ -1,5 +1,6 @@
 import os
 import re
+import uuid
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -19,7 +20,7 @@ from redbot_orm.postgres import (
     db_name,
     ensure_database_exists,
 )
-from tests_postgres.tables import TABLES
+from tests_postgres.tables import TABLES, Thing
 
 load_dotenv()
 
@@ -48,7 +49,7 @@ class TestPostgres(TestCase):
         )
         env.start()
         self.addCleanup(env.stop)
-        self.engine = run_sync(acquire_db_engine(get_connection_info(), ("uuid-ossp",)))
+        self.engine = run_sync(acquire_db_engine(get_connection_info(), ()))
         run_sync(
             self.engine._run_in_new_connection(
                 "DROP DATABASE IF EXISTS tests_postgres WITH (FORCE)"
@@ -100,6 +101,27 @@ class TestPostgres(TestCase):
         self.assertIsInstance(
             cog_engine, PostgresEngine, "Should return a PostgresEngine instance"
         )
+
+    def test_register_cog_uuid_column_needs_no_extension(self):
+        config = get_connection_info()
+        run_sync(ensure_database_exists(cog_instance, config))
+        run_sync(create_migrations(cog_instance, config=config, is_shell=False))
+
+        async def register_and_insert() -> tuple[uuid.UUID, set[str]]:
+            engine = await register_cog(cog_instance, TABLES, config=config)
+            try:
+                # The id is left out so that Postgres generates it
+                rows = await Thing.raw(
+                    "INSERT INTO thing (name) VALUES ('a') RETURNING id"
+                )
+                extensions = await Thing.raw("SELECT extname FROM pg_extension")
+            finally:
+                await engine.close_connection_pool()
+            return rows[0]["id"], {row["extname"] for row in extensions}
+
+        thing_id, extensions = run_sync(register_and_insert())
+        self.assertIsInstance(thing_id, uuid.UUID)
+        self.assertNotIn("uuid-ossp", extensions)
 
     def test_make_migrations(self):
         run_sync(ensure_database_exists(cog_instance, get_connection_info()))

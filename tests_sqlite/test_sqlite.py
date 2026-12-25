@@ -62,14 +62,9 @@ class TestCrud(TestCase):
         self.assertTrue(db_path.exists(), "Database file not created")
 
     def test_postgres_options_without_config(self):
-        with self.assertRaises(ValueError):
-            run_sync(
-                register_cog(
-                    cog_instance,
-                    TABLES,
-                    max_size=25,
-                )
-            )
+        for options in ({"max_size": 25}, {"extensions": ("uuid-ossp",)}):
+            with self.subTest(options), self.assertRaises(ValueError):
+                run_sync(register_cog(cog_instance, TABLES, **options))
 
     def test_run_migrations(self):
         result = run_sync(run_migrations(cog_instance))

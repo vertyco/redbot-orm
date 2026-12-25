@@ -1,6 +1,7 @@
 import asyncio
 import inspect
 import os
+import re
 import subprocess
 import sys
 import typing as t
@@ -105,7 +106,8 @@ def get_env(
 
 
 def _sanitize_output(text: str) -> str:
-    """Remove emojis that can cause encoding issues on some terminals"""
+    """Remove color codes, and emojis that can cause encoding issues on some terminals"""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
     replacements = {
         "👍": "[OK]",
         "🚀": "[LAUNCH]",

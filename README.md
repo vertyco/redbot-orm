@@ -238,6 +238,21 @@ python build.py
 
 This runs `create_migrations()` under the hood. For SQLite, leave the `CONFIG` variable as `None`; for Postgres, populate it from environment variables.
 
+### SQLite Migration Limits
+
+SQLite cannot make some table changes that Postgres can. `create_migrations` still writes a migration for them, and the problem only shows when that migration runs. These are the results with Piccolo 1.40:
+
+| Change to an existing table | Result on SQLite |
+| --- | --- |
+| Make a column unique | Fails with `near "UNIQUE": syntax error` |
+| Change a column's type, default or `null` setting | Fails with `near "ALTER": syntax error` |
+| Add a `unique=True` column | Fails with `Cannot add a UNIQUE column` |
+| Delete a unique or indexed column | Fails with `cannot drop UNIQUE column` or `error in index` |
+| Add a `Timestamptz()` column | Fails with `Cannot add a column with non-constant default`. Use `Timestamptz(null=True, default=None)` |
+| Add a `UUID()` column | Runs, but fills the old rows with the text `None`, and reading them raises `ValueError`. Use `UUID(null=True, default=None)` |
+
+New tables can use any of these columns. Adding columns such as `Text()` or `BigInt()`, renaming a column, and deleting a column that is not unique or indexed all work.
+
 ## API Reference
 
 ### `register_cog`
@@ -264,8 +279,8 @@ async def register_cog(
 | `config` | Postgres connection dict; omit or pass `None` for SQLite |
 | `trace` | Enable `--trace` flag for migration commands |
 | `skip_migrations` | Skip automatic migration execution |
-| `max_size` / `min_size` | Postgres connection pool sizing (ignored for SQLite) |
-| `extensions` | Postgres extensions to enable, e.g. `("pg_trgm",)`. None are enabled by default |
+| `max_size` / `min_size` | Postgres connection pool sizing. Changing either one without a `config` raises `ValueError` |
+| `extensions` | Postgres extensions to enable, e.g. `("pg_trgm",)`. None are enabled by default. Setting any without a `config` raises `ValueError` |
 | `migration_timeout` | Seconds the migrations may run before they are stopped and count as failed. Raise it for a migration that rewrites a very large table, or pass `None` for no limit |
 
 **Returns:** A fully initialized `PostgresEngine` or `SQLiteEngine` with all tables bound.
@@ -303,8 +318,7 @@ These functions return Piccolo's output whether or not the command worked. Only 
 | Error | Solution |
 | --- | --- |
 | `ValueError: Postgres options can only be used when a config is provided.` | Provide Postgres credentials via `config`, or remove Postgres-only kwargs (`max_size`, `min_size`, `extensions`) when using SQLite. |
-| `FileNotFoundError: Piccolo package not found!` | Install Piccolo in your environment: `pip install piccolo` |
-| `DirectoryError: Missing db/piccolo_app.py` | Run `redbot-orm scaffold .` in your cog directory first |
+| `DirectoryError: Missing piccolo_app.py in <folder>` | Run `redbot-orm scaffold .` in your cog directory first |
 | `MigrationError` | A migration failed and the cog was not registered. The message holds Piccolo's output; pass `trace=True` to `register_cog` for the full traceback |
 | `MigrationError` with `Stopped because it ran longer than 600 seconds` | Another connection is probably holding a lock on the table. Close it and load the cog again. If the migration is only slow, raise `migration_timeout` |
 | Tables not appearing | Ensure tables are: (1) defined in `db/tables.py`, (2) listed in `table_finder()` in `piccolo_app.py`, and (3) passed to `register_cog()` |
@@ -322,8 +336,8 @@ pytest tests_postgres/  # Postgres only (requires POSTGRES_* env vars)
 
 ## Additional Notes
 
-- **Database naming:** Each cog gets its own database named after the cog's folder (lowercase).
-- **SQLite location:** Databases are stored in the cog's data directory via Red's `cog_data_path`.
+- **Database naming:** Each cog gets its own Postgres database. For a loaded cog it is the cog's name in lowercase (`qualified_name`), so the class `MyCog` uses `mycog`. When you pass a `Path`, as `build.py` does, it is the folder's name in lowercase, so the folder `my_cog` uses `my_cog`. The `database` value in `config` is only used for the first connection, which creates the cog's own database.
+- **SQLite location:** For a loaded cog, the database is `db.sqlite` in the cog's data directory (Red's `cog_data_path`). When you pass a `Path`, it is `db.sqlite` in that folder.
 - **Postgres auto-creation:** Databases are created automatically; ensure your user has `CREATE DATABASE` privileges.
 - **Cross-backend compatibility:** Prefer column types supported by both backends (`UUID`, `Text`, `BigInt`, `Timestamptz`). Gate backend-specific columns behind conditional logic if needed.
 - **Connection cleanup:** Always close the Postgres connection pool in `cog_unload` using `await self.db.close_connection_pool()`.

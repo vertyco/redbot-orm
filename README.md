@@ -120,9 +120,18 @@ class SQLiteCog(commands.Cog):
         self.db = await register_cog(self, [MyTable])
 
     async def cog_unload(self) -> None:
-        # SQLite is file-based; no connection pool to close.
-        pass
+        if self.db:
+            await self.db.close_connection_pool()
 ```
+
+`register_cog` sets up SQLite to handle many queries at once, with no options to configure:
+
+- Connections stay open between queries. Writes go through one connection and wait their turn, so a burst of writes does not fail with `database is locked`. Reads use up to four others.
+- Write-ahead logging (WAL) is turned on, so reads and writes do not block each other. SQLite keeps recent changes in `db.sqlite-wal` next to the database, with a small `db.sqlite-shm` file. If you copy the database while the bot is running, copy all three files.
+- `synchronous` is set to `NORMAL`. A power loss or system crash can undo the last few writes, but it does not damage the database. A crash of the bot alone loses nothing.
+- Transactions start as `IMMEDIATE`, so two that read and then write do not fail with `database is locked`. For one that only reads, use `self.db.transaction(TransactionType.deferred)`, with `TransactionType` from `piccolo.engine.sqlite`.
+
+To save many rows, pass them all to one `insert`, such as `await MyTable.insert(*rows)`. In a test with 200 rows that was almost 5 times faster than saving them one by one.
 
 ### PostgreSQL Example
 
@@ -340,4 +349,4 @@ pytest tests_postgres/  # Postgres only (requires POSTGRES_* env vars)
 - **SQLite location:** For a loaded cog, the database is `db.sqlite` in the cog's data directory (Red's `cog_data_path`). When you pass a `Path`, it is `db.sqlite` in that folder.
 - **Postgres auto-creation:** Databases are created automatically; ensure your user has `CREATE DATABASE` privileges.
 - **Cross-backend compatibility:** Prefer column types supported by both backends (`UUID`, `Text`, `BigInt`, `Timestamptz`). Gate backend-specific columns behind conditional logic if needed.
-- **Connection cleanup:** Always close the Postgres connection pool in `cog_unload` using `await self.db.close_connection_pool()`.
+- **Connection cleanup:** Always close the connection pool in `cog_unload` using `await self.db.close_connection_pool()`, on Postgres and SQLite. On Windows, a SQLite file cannot be deleted until then.

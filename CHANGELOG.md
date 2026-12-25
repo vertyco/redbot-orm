@@ -7,8 +7,16 @@
 - `register_cog` now raises `MigrationError` when a migration fails. Before, it logged the problem and returned a database whose tables did not match the cog's code. If your cog catches errors from `register_cog` to fall back to SQLite, let `MigrationError` through. The README has an example.
 - Migrations that run longer than 10 minutes are stopped and count as failed. Use `migration_timeout` on `register_cog`, or `timeout` on `run_migrations` and `reverse_migration`, to change the limit.
 - `register_cog` no longer enables the `uuid-ossp` Postgres extension by default. New `UUID` columns do not need it, and databases that already have it keep it. Pass `extensions=("uuid-ossp",)` if your own SQL uses it.
+- SQLite connections now stay open until the cog closes them. Add `await self.db.close_connection_pool()` to `cog_unload`, as Postgres cogs already do. Without it the file stays open until the cog is loaded again or the bot stops.
+- SQLite databases switch to write-ahead logging, which adds a `db.sqlite-wal` and a `db.sqlite-shm` file while the cog is loaded. Copy all three files if you back up the database of a running bot.
+- SQLite transactions start as `IMMEDIATE` instead of `DEFERRED`.
 - Postgres 13 or newer and Piccolo 1.40 or newer are required.
 - `orjson`, `ipython` and `uvloop` are no longer installed with the package. If your cog uses one of them, add it to your own requirements.
+
+### Faster SQLite
+
+- Queries reuse open connections instead of opening the file each time. In a test on a 33 MB database, single inserts were about 25 times faster and reads by ID about 5 times faster.
+- Reads and writes no longer block each other, and many writes at once no longer fail with `database is locked`.
 
 ### Fixes
 

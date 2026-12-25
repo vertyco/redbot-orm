@@ -49,7 +49,11 @@ setup(
         "Topic :: Utilities",
         "Typing :: Typed",
     ],
-    install_requires=["piccolo[postgres,sqlite]>=1.40", "pydantic>=2.11,<=2.11.10"],
+    install_requires=[
+        "piccolo[postgres,sqlite]>=1.40",
+        "pydantic>=2.11,<=2.11.10",
+        "python-dotenv",
+    ],
     python_requires=">=3.10",
     project_urls={
         "Homepage": "https://github.com/vertyco/redbot-orm",

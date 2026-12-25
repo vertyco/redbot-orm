@@ -123,17 +123,14 @@ _FILES: dict[Path, str] = {
             description = input("Enter a description for the migration: ")
 
             try:
-                result = await create_migrations(
+                # Piccolo prints the result, including when there are no changes
+                await create_migrations(
                     ROOT,
                     config=CONFIG,
                     trace=True,
                     description=description,
                     is_shell=True,
                 )
-                if not result:
-                    print("No migration changes detected.")
-                    return
-                print(result)
             except Exception as exc:
                 print(f"Error creating migrations: {exc}")
                 print(await diagnose_issues(ROOT, config=CONFIG))

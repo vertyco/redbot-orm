@@ -92,8 +92,11 @@ def test_four_word_description_still_asks_about_rename(
     assert "manager.drop_column(" not in migration
 
 
-def run_build(cog: Path, path: str) -> None:
-    """Run build.py in a Python process where no Red config is loaded"""
+def run_build(cog: Path, path: str) -> str:
+    """Run build.py in a Python process where no Red config is loaded
+
+    Checks that the cog has one migration afterwards and returns the output.
+    """
     result = subprocess.run(
         [sys.executable, "build.py"],
         cwd=cog,
@@ -107,6 +110,7 @@ def run_build(cog: Path, path: str) -> None:
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     assert len(list((cog / "db" / "migrations").glob("mycog_*.py"))) == 1, output
+    return output
 
 
 @pytest.mark.parametrize("on_path", [True, False])
@@ -119,6 +123,16 @@ def test_build_script_works_without_a_bot(
 def test_build_script_works_with_abc_module_in_cog(cog: Path, tmp_path: Path) -> None:
     (cog / "abc.py").write_text("raise ImportError('Shadowed the standard library')")
     run_build(cog, str(tmp_path))
+
+
+def test_build_script_reports_no_changes_only_when_true(
+    cog: Path, tmp_path: Path
+) -> None:
+    output = run_build(cog, str(tmp_path))
+    assert "No migration changes detected" not in output
+    assert "No changes detected" not in output
+    output = run_build(cog, str(tmp_path))
+    assert "No changes detected" in output
 
 
 def test_other_piccolo_on_path_is_not_used(

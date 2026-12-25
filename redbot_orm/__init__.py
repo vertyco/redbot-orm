@@ -7,7 +7,12 @@ from .common import (
     is_windows,
     run_shell,
 )
-from .errors import ConnectionTimeoutError, DirectoryError, UNCPathError
+from .errors import (
+    ConnectionTimeoutError,
+    DirectoryError,
+    MigrationError,
+    UNCPathError,
+)
 from .registry import (
     create_migrations,
     diagnose_issues,
@@ -20,6 +25,7 @@ from .scaffold import create_scaffold
 __all__ = [
     "ConnectionTimeoutError",
     "DirectoryError",
+    "MigrationError",
     "UNCPathError",
     "create_scaffold",
     "create_migrations",

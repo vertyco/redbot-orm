@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import re
 import sqlite3
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from redbot_orm import (
+    MigrationError,
     create_migrations,
     get_env,
     register_cog,
@@ -165,10 +167,40 @@ def test_reverse_migration_undoes_a_migration_that_ran(cog: Path) -> None:
     assert not has_example_table(cog), output
 
 
-def test_failed_migration_output_has_no_color_codes(cog: Path) -> None:
+def new_failing_migration(cog: Path) -> None:
+    """Create a migration for a table that is already in the database"""
     new_migration(cog, "initial", False)
     with closing(sqlite3.connect(cog / "db.sqlite")) as db:
         db.execute("CREATE TABLE example (id INTEGER)")
+
+
+@pytest.mark.parametrize("trace", [True, False])
+def test_register_cog_raises_when_a_migration_fails(cog: Path, trace: bool) -> None:
+    new_failing_migration(cog)
+    with pytest.raises(MigrationError, match="already exists"):
+        asyncio.run(register_cog(cog, [], trace=trace))
+
+
+def test_register_cog_logs_a_failed_migration_as_an_error(
+    cog: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    new_failing_migration(cog)
+    with pytest.raises(MigrationError):
+        asyncio.run(register_cog(cog, []))
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert "already exists" in errors[0]
+
+
+def test_register_cog_raises_when_piccolo_crashes(cog: Path) -> None:
+    # Piccolo does not catch this one, so the error is only written to stderr
+    (cog / "db" / "tables.py").write_text("class Example(")
+    with pytest.raises(MigrationError, match="SyntaxError"):
+        asyncio.run(register_cog(cog, []))
+
+
+def test_failed_migration_output_has_no_color_codes(cog: Path) -> None:
+    new_failing_migration(cog)
     output = asyncio.run(run_migrations(cog))
     assert "already exists" in output
     assert "\x1b" not in output

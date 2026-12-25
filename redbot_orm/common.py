@@ -10,6 +10,8 @@ from pathlib import Path
 from discord.ext import commands
 from redbot.core.data_manager import cog_data_path
 
+from .errors import MigrationError
+
 
 def get_root(cog_instance: commands.Cog | Path) -> Path:
     """Get the root path of the cog"""
@@ -126,12 +128,17 @@ async def run_shell(
     commands: list[str],
     is_shell: bool,
     postgres_config: dict[str, t.Any] | None = None,
+    *,
+    check: bool = False,
 ) -> str:
     """Run a command in a separate thread
 
     With is_shell=True the output goes straight to the terminal and the return
     value is an empty string. With is_shell=False the command gets no input, so
     one that asks a question fails instead of waiting for an answer.
+
+    With check=True a command that fails raises MigrationError with everything
+    it printed. Otherwise a failure looks the same as success to the caller.
     """
 
     def _exe() -> str:
@@ -144,6 +151,12 @@ async def run_shell(
             cwd=str(get_root(cog_instance)),
             env=get_env(cog_instance, postgres_config),
         )
+        if check and res.returncode != 0:
+            # Piccolo prints most errors to stdout, but a crash goes to stderr
+            output = (res.stdout or b"") + (res.stderr or b"")
+            raise MigrationError(
+                _sanitize_output(output.decode(encoding="utf-8", errors="ignore"))
+            )
         if not res.stdout:
             return ""
         return _sanitize_output(res.stdout.decode(encoding="utf-8", errors="ignore"))

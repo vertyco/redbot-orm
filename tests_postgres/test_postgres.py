@@ -9,6 +9,7 @@ from piccolo.engine.postgres import PostgresEngine
 from piccolo.utils.sync import run_sync
 
 from redbot_orm import (
+    MigrationError,
     create_migrations,
     diagnose_issues,
     register_cog,
@@ -122,6 +123,19 @@ class TestPostgres(TestCase):
         thing_id, extensions = run_sync(register_and_insert())
         self.assertIsInstance(thing_id, uuid.UUID)
         self.assertNotIn("uuid-ossp", extensions)
+
+    def test_register_cog_failed_migration(self):
+        config = get_connection_info()
+        run_sync(ensure_database_exists(cog_instance, config))
+        run_sync(create_migrations(cog_instance, config=config, is_shell=False))
+        engine = run_sync(
+            acquire_db_engine({**config, "database": db_name(cog_instance)}, ())
+        )
+        run_sync(engine._run_in_new_connection("CREATE TABLE thing (id INTEGER)"))
+        with self.assertLogs("red.orm.postgres", "ERROR") as logs:
+            with self.assertRaisesRegex(MigrationError, "already exists"):
+                run_sync(register_cog(cog_instance, TABLES, config=config))
+        self.assertIn("already exists", logs.output[0])
 
     def test_make_migrations(self):
         run_sync(ensure_database_exists(cog_instance, get_connection_info()))

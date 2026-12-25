@@ -8,7 +8,7 @@ from piccolo.table import Table
 from redbot.core.data_manager import cog_data_path
 
 from .common import get_piccolo_command, get_root, is_unc_path, run_shell
-from .errors import DirectoryError, UNCPathError
+from .errors import DirectoryError, MigrationError, UNCPathError
 
 log = logging.getLogger("red.orm.sqlite")
 
@@ -32,6 +32,7 @@ async def register_cog(
         TypeError: If the cog instance is not a subclass of discord.ext.commands.Cog or a valid directory path.
         UNCPathError: If the cog path is a UNC path, which is not supported.
         DirectoryError: If the cog files are not in a valid directory.
+        MigrationError: If the migrations fail to run.
 
     Returns:
         SQLiteEngine: The database engine associated with the registered cog.
@@ -73,18 +74,16 @@ async def register_cog(
 
     if not skip_migrations:
         log.info("Running migrations, if any")
-        result = await run_migrations(cog_instance, trace)
+        try:
+            result = await run_migrations(cog_instance, trace, check=True)
+        except MigrationError as e:
+            diagnoses = await diagnose_issues(cog_instance)
+            log.error(f"One or more migrations failed to run!\n{e}\n{diagnoses}")
+            raise
         if "No migrations need to be run" in result:
             log.info("No migrations needed ✓")
-        elif result:
-            log.info(f"Migration result...\n{result}")
-            if "Traceback" in result:
-                diagnoses = await diagnose_issues(cog_instance)
-                log.error(diagnoses + "\nOne or more migrations failed to run!")
         else:
-            log.warning(
-                "No output from migration command, check your configuration and logs if things aren't working"
-            )
+            log.info(f"Migration result...\n{result}")
 
     log.debug("Fetching database engine")
     db = SQLiteEngine(path=str(save_path / "db.sqlite"))
@@ -96,12 +95,15 @@ async def register_cog(
 async def run_migrations(
     cog_instance: commands.Cog | Path,
     trace: bool = False,
+    *,
+    check: bool = False,
 ) -> str:
     """Runs database migrations for the cog
 
     Args:
         cog_instance (commands.Cog | Path): The instance of the cog for which to run migrations.
         trace (bool, optional): Whether to enable tracing for migrations. Defaults to False.
+        check (bool, optional): Whether to raise MigrationError on failure. Defaults to False.
 
     Returns:
         str: The result of the migration process, including any output messages.
@@ -114,7 +116,7 @@ async def run_migrations(
     ]
     if trace:
         commands.append("--trace")
-    return await run_shell(cog_instance, commands, False)
+    return await run_shell(cog_instance, commands, False, check=check)
 
 
 async def reverse_migration(

@@ -268,6 +268,19 @@ async def register_cog(
 
 **Returns:** A fully initialized `PostgresEngine` or `SQLiteEngine` with all tables bound.
 
+**Raises:** `MigrationError` when a migration fails, with Piccolo's output as the message. The tables are not bound, so the cog cannot run on tables that don't match its code. Let the error leave `cog_load` and Red will refuse to load the cog. If you catch errors from `register_cog` to fall back to SQLite, let `MigrationError` through: the cog's data is still in Postgres, and SQLite would start empty.
+
+```python
+from redbot_orm import MigrationError, register_cog
+
+try:
+    self.db = await register_cog(self, [MyTable], config=config)
+except MigrationError:
+    raise
+except Exception:
+    self.db = await register_cog(self, [MyTable])
+```
+
 ### Migration Functions
 
 | Function | Signature |
@@ -279,6 +292,8 @@ async def register_cog(
 
 All functions accept `config` to switch between Postgres and SQLite. Set `is_shell=False` in CI/tests to capture output instead of streaming to stdout. Piccolo cannot ask questions in that mode, so create migrations that rename a table or column with `is_shell=True`.
 
+These functions return Piccolo's output whether or not the command worked. Only `register_cog` raises `MigrationError`.
+
 ## Troubleshooting
 
 | Error | Solution |
@@ -286,7 +301,7 @@ All functions accept `config` to switch between Postgres and SQLite. Set `is_she
 | `ValueError: Postgres options can only be used when a config is provided.` | Provide Postgres credentials via `config`, or remove Postgres-only kwargs (`max_size`, `min_size`, `extensions`) when using SQLite. |
 | `FileNotFoundError: Piccolo package not found!` | Install Piccolo in your environment: `pip install piccolo` |
 | `DirectoryError: Missing db/piccolo_app.py` | Run `redbot-orm scaffold .` in your cog directory first |
-| Migration tracebacks | Re-run with `trace=True` and call `diagnose_issues()` for guidance |
+| `MigrationError` | A migration failed and the cog was not registered. The message holds Piccolo's output; pass `trace=True` to `register_cog` for the full traceback |
 | Tables not appearing | Ensure tables are: (1) defined in `db/tables.py`, (2) listed in `table_finder()` in `piccolo_app.py`, and (3) passed to `register_cog()` |
 
 ## Running Tests (Optional)

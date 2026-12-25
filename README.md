@@ -278,7 +278,7 @@ async def register_cog(
 | `reverse_migration` | `(cog_or_path, *, timestamp, config=None, trace=False) -> str` |
 | `diagnose_issues` | `(cog_or_path, *, config=None) -> str` |
 
-All functions accept `config` to switch between Postgres and SQLite. Set `is_shell=False` in CI/tests to capture output instead of streaming to stdout.
+All functions accept `config` to switch between Postgres and SQLite. Set `is_shell=False` in CI/tests to capture output instead of streaming to stdout. Piccolo cannot ask questions in that mode, so create migrations that rename a table or column with `is_shell=True`.
 
 ## Troubleshooting
 

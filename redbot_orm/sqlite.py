@@ -138,6 +138,7 @@ async def reverse_migration(
         "backwards",
         get_root(cog_instance).stem,
         timestamp,
+        "--auto_agree",
     ]
     if trace:
         commands.append("--trace")

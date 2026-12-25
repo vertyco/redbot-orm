@@ -96,7 +96,7 @@ def get_env(
         env["POSTGRES_PASSWORD"] = postgres_config.get("password", "postgres")
         env["POSTGRES_DATABASE"] = postgres_config.get("database", "postgres")
         env["POSTGRES_HOST"] = postgres_config.get("host", "localhost")
-        env["POSTGRES_PORT"] = postgres_config.get("port", "5432")
+        env["POSTGRES_PORT"] = str(postgres_config.get("port", "5432"))
     return env
 
 
@@ -124,13 +124,15 @@ async def run_shell(
     """Run a command in a separate thread
 
     With is_shell=True the output goes straight to the terminal and the return
-    value is an empty string.
+    value is an empty string. With is_shell=False the command gets no input, so
+    one that asks a question fails instead of waiting for an answer.
     """
 
     def _exe() -> str:
         # Passing the list without a shell keeps arguments with spaces intact
         res = subprocess.run(
             commands,
+            stdin=None if is_shell else subprocess.DEVNULL,
             stdout=sys.stdout if is_shell else subprocess.PIPE,
             stderr=sys.stdout if is_shell else subprocess.PIPE,
             cwd=str(get_root(cog_instance)),

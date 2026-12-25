@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -120,15 +121,39 @@ class TestPostgres(TestCase):
         res = run_sync(diagnose_issues(cog_instance, config=get_connection_info()))
         self.assertIsInstance(res, str, "Should return a string")
 
-    def test_reverse_migration(self):
-        res = run_sync(
-            reverse_migration(
-                cog_instance,
-                config=get_connection_info(),
-                timestamp="20230101",
+    def test_run_migrations_port_types(self):
+        run_sync(ensure_database_exists(cog_instance, get_connection_info()))
+        config = get_connection_info()
+        for port in (int(config["port"]), str(config["port"])):
+            with self.subTest(port=port):
+                res = run_sync(
+                    run_migrations(cog_instance, config={**config, "port": port})
+                )
+                self.assertIn("No migrations need to be run", res)
+
+    def get_table_names(self) -> set[str]:
+        """Get the names of the tables in the cog's database"""
+        config = {**get_connection_info(), "database": db_name(cog_instance)}
+        engine = run_sync(acquire_db_engine(config, ()))
+        rows = run_sync(
+            engine._run_in_new_connection(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
             )
         )
-        self.assertIsInstance(res, str, "Should return a string")
+        return {row["tablename"] for row in rows}
+
+    def test_reverse_migration(self):
+        config = get_connection_info()
+        run_sync(ensure_database_exists(cog_instance, config))
+        run_sync(create_migrations(cog_instance, config=config, is_shell=False))
+        migration = next(migration_dir.glob("tests_postgres*.py")).read_text()
+        migration_id = re.search(r'^ID = "(.+)"$', migration, re.MULTILINE)
+        run_sync(run_migrations(cog_instance, config=config))
+        self.assertIn("thing", self.get_table_names())
+        res = run_sync(
+            reverse_migration(cog_instance, config=config, timestamp=migration_id[1])
+        )
+        self.assertNotIn("thing", self.get_table_names(), res)
 
     def test_db_name_from_path(self):
         self.assertEqual(

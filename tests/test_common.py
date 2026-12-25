@@ -1,15 +1,22 @@
 import asyncio
 import os
+import re
+import sqlite3
 import subprocess
 import sys
 import sysconfig
 import typing as t
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
 
-from redbot_orm import create_migrations
+from redbot_orm import (
+    create_migrations,
+    reverse_migration,
+    run_migrations,
+    run_shell,
+)
 from redbot_orm.scaffold import create_scaffold
 
 TABLES = """
@@ -131,3 +138,26 @@ def test_piccolo_can_import_from_the_current_sys_path(
     tables = cog / "db" / "tables.py"
     tables.write_text("import cog_requirement\n" + tables.read_text())
     new_migration(cog, "initial", False)
+
+
+def test_captured_command_gets_no_input(cog: Path, tmp_path: Path) -> None:
+    command = [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"]
+    with stdin_text("typed into the bot's terminal", tmp_path):
+        output = asyncio.run(run_shell(cog, command, False))
+    assert output.strip() == "''"
+
+
+def has_example_table(cog: Path) -> bool:
+    with closing(sqlite3.connect(cog / "db.sqlite")) as db:
+        query = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'example'"
+        return db.execute(query).fetchone() is not None
+
+
+def test_reverse_migration_undoes_a_migration_that_ran(cog: Path) -> None:
+    migration = new_migration(cog, "initial", False)
+    migration_id = re.search(r'^ID = "(.+)"$', migration, re.MULTILINE)
+    assert migration_id is not None
+    asyncio.run(run_migrations(cog))
+    assert has_example_table(cog)
+    output = asyncio.run(reverse_migration(cog, timestamp=migration_id[1]))
+    assert not has_example_table(cog), output

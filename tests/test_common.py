@@ -1,5 +1,8 @@
 import asyncio
 import os
+import subprocess
+import sys
+import sysconfig
 import typing as t
 from contextlib import contextmanager
 from pathlib import Path
@@ -75,3 +78,56 @@ def test_four_word_description_still_asks_about_rename(
         migration = new_migration(cog, "renamed name to title", True)
     assert "manager.rename_column(" in migration
     assert "manager.drop_column(" not in migration
+
+
+def run_build(cog: Path, path: str) -> None:
+    """Run build.py in a Python process where no Red config is loaded"""
+    result = subprocess.run(
+        [sys.executable, "build.py"],
+        cwd=cog,
+        env={**os.environ, "PATH": path},
+        input="initial\n",
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert len(list((cog / "db" / "migrations").glob("mycog_*.py"))) == 1, output
+
+
+@pytest.mark.parametrize("on_path", [True, False])
+def test_build_script_works_without_a_bot(
+    cog: Path, tmp_path: Path, on_path: bool
+) -> None:
+    run_build(cog, sysconfig.get_path("scripts") if on_path else str(tmp_path))
+
+
+def test_build_script_works_with_abc_module_in_cog(cog: Path, tmp_path: Path) -> None:
+    (cog / "abc.py").write_text("raise ImportError('Shadowed the standard library')")
+    run_build(cog, str(tmp_path))
+
+
+def test_other_piccolo_on_path_is_not_used(
+    cog: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "other_python"
+    folder.mkdir()
+    for name in ("piccolo", "piccolo.exe"):
+        (folder / name).write_text("#!/bin/sh\nexit 1\n")
+        (folder / name).chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder), prepend=os.pathsep)
+    new_migration(cog, "initial", False)
+
+
+def test_piccolo_can_import_from_the_current_sys_path(
+    cog: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "cog_requirement.py").touch()
+    monkeypatch.setattr(sys, "path", [*sys.path, str(lib)])
+    tables = cog / "db" / "tables.py"
+    tables.write_text("import cog_requirement\n" + tables.read_text())
+    new_migration(cog, "initial", False)

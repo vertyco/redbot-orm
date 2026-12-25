@@ -1,5 +1,4 @@
 import asyncio
-import importlib.util
 import inspect
 import os
 import subprocess
@@ -56,16 +55,10 @@ def find_piccolo_executable() -> Path:
 def get_piccolo_command() -> list[str]:
     """Get the command prefix used to execute Piccolo CLI commands.
 
-    First tries to find a piccolo executable, then falls back to running
-    piccolo as a Python module (which works when piccolo is installed via
-    Red's Downloader since PYTHONPATH is injected in get_env).
+    Piccolo runs as a module of the current Python, and get_env passes on the
+    current sys.path, so it is the same Piccolo install this process uses.
     """
-    try:
-        return [str(find_piccolo_executable())]
-    except FileNotFoundError:
-        if importlib.util.find_spec("piccolo") is not None:
-            return [sys.executable, "-m", "piccolo.main"]
-        raise
+    return [sys.executable, "-m", "piccolo.main"]
 
 
 def get_env(
@@ -79,13 +72,19 @@ def get_env(
         env["PICCOLO_CONF"] = "db.piccolo_conf"
     env["APP_NAME"] = get_root(cog_instance).stem
 
-    # Include Downloader lib path so subprocesses can import packages installed there
-    lib_path = cog_data_path(raw_name="Downloader") / "lib"
-    if lib_path.exists():
-        existing = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = (
-            f"{lib_path}{os.pathsep}{existing}" if existing else str(lib_path)
+    # Let the subprocess import everything this process can. In a running bot,
+    # sys.path includes the folder where Downloader installs cog requirements.
+    # The cog's folder is left out because PYTHONPATH comes before the standard
+    # library, so a module such as abc.py in the cog would replace Python's own.
+    root = get_root(cog_instance).resolve()
+    paths = [*sys.path, *env.get("PYTHONPATH", "").split(os.pathsep)]
+    env["PYTHONPATH"] = os.pathsep.join(
+        dict.fromkeys(
+            os.path.abspath(path)
+            for path in paths
+            if path and Path(path).resolve() != root
         )
+    )
     if isinstance(cog_instance, Path):
         env["DB_PATH"] = str(cog_instance / "db.sqlite")
     else:

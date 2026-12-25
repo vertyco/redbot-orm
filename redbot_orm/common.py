@@ -122,16 +122,18 @@ async def run_shell(
     is_shell: bool,
     postgres_config: dict[str, t.Any] | None = None,
 ) -> str:
-    """Run a shell command in a separate thread"""
+    """Run a command in a separate thread
+
+    With is_shell=True the output goes straight to the terminal and the return
+    value is an empty string.
+    """
 
     def _exe() -> str:
-        # When shell=True, convert list to string for cross-platform consistency
-        cmd: list[str] | str = " ".join(commands) if is_shell else commands
+        # Passing the list without a shell keeps arguments with spaces intact
         res = subprocess.run(
-            cmd,
+            commands,
             stdout=sys.stdout if is_shell else subprocess.PIPE,
             stderr=sys.stdout if is_shell else subprocess.PIPE,
-            shell=is_shell,
             cwd=str(get_root(cog_instance)),
             env=get_env(cog_instance, postgres_config),
         )

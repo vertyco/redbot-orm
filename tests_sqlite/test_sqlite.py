@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 
 from piccolo.engine.sqlite import SQLiteEngine
 from piccolo.utils.sync import run_sync
@@ -15,7 +15,14 @@ db_path = cog_instance / "db.sqlite"
 
 class TestCrud(TestCase):
     def setUp(self):
-        os.environ["PICCOLO_CONF"] = "piccolo_conf_sqlite_test"
+        # The Piccolo subprocess imports the config module from the repo root
+        env = mock.patch.dict(
+            os.environ,
+            PICCOLO_CONF="piccolo_conf_sqlite_test",
+            PYTHONPATH=str(cog_instance.parent),
+        )
+        env.start()
+        self.addCleanup(env.stop)
         # Delete everything in the migration folder
         for file in migration_dir.glob("tests_sqlite*"):
             file.unlink()

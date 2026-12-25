@@ -46,9 +46,9 @@ async def register_cog(
     Returns:
         PostgresEngine: The database engine associated with the registered cog.
     """
-    assert isinstance(cog_instance, (commands.Cog, Path)), (
-        "cog_instance must be a Cog instance or a Path to the cog directory"
-    )
+    assert isinstance(
+        cog_instance, (commands.Cog, Path)
+    ), "cog_instance must be a Cog instance or a Path to the cog directory"
     cog_path = get_root(cog_instance)
     if is_unc_path(cog_path):
         raise UNCPathError(
@@ -84,7 +84,9 @@ async def register_cog(
                 diagnoses = await diagnose_issues(cog_instance, config)
                 log.error(diagnoses + "\nOne or more migrations failed to run!")
         else:
-            log.warning("No output from migration command, check your configuration and logs if things aren't working")
+            log.warning(
+                "No output from migration command, check your configuration and logs if things aren't working"
+            )
 
     temp_config = config.copy()
     temp_config["database"] = db_name(cog_instance)

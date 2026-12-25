@@ -36,9 +36,9 @@ async def register_cog(
     Returns:
         SQLiteEngine: The database engine associated with the registered cog.
     """
-    assert isinstance(cog_instance, (commands.Cog, Path)), (
-        "cog_instance must be a Cog instance or a Path to the cog directory"
-    )
+    assert isinstance(
+        cog_instance, (commands.Cog, Path)
+    ), "cog_instance must be a Cog instance or a Path to the cog directory"
     if isinstance(cog_instance, commands.Cog):
         save_path = cog_data_path(cog_instance)
     elif cog_instance.is_dir():

@@ -11,7 +11,8 @@ _DIRECTORIES: tuple[Path, ...] = (
 )
 
 _FILES: dict[Path, str] = {
-    Path("db") / "tables.py": textwrap.dedent(
+    Path("db")
+    / "tables.py": textwrap.dedent(
         """
         from piccolo.columns import BigInt, Timestamptz, Text, UUID
         from piccolo.columns.defaults.timestamptz import TimestamptzNow
@@ -27,7 +28,8 @@ _FILES: dict[Path, str] = {
         """
     ).strip()
     + "\n",
-    Path("db") / "piccolo_conf.py": textwrap.dedent(
+    Path("db")
+    / "piccolo_conf.py": textwrap.dedent(
         """
         import os
 
@@ -67,7 +69,8 @@ _FILES: dict[Path, str] = {
         """
     ).strip()
     + "\n",
-    Path("db") / "piccolo_app.py": textwrap.dedent(
+    Path("db")
+    / "piccolo_app.py": textwrap.dedent(
         """
         import os
         from piccolo.conf.apps import AppConfig, table_finder

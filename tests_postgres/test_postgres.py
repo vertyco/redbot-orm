@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, mock
 
 from dotenv import load_dotenv
 from piccolo.engine.postgres import PostgresEngine
@@ -39,6 +39,14 @@ def get_connection_info():
 
 class TestPostgres(TestCase):
     def setUp(self):
+        # The Piccolo subprocess imports the config module from the repo root
+        env = mock.patch.dict(
+            os.environ,
+            PICCOLO_CONF="piccolo_conf_pg_test",
+            PYTHONPATH=str(cog_instance.parent),
+        )
+        env.start()
+        self.addCleanup(env.stop)
         self.engine = run_sync(acquire_db_engine(get_connection_info(), ("uuid-ossp",)))
         run_sync(
             self.engine._run_in_new_connection(

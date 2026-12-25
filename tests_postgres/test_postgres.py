@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 from unittest import TestCase, mock
 
+import asyncpg
 from dotenv import load_dotenv
 from piccolo.engine.postgres import PostgresEngine
 from piccolo.utils.sync import run_sync
@@ -38,6 +39,24 @@ def get_connection_info():
         "host": os.environ.get("POSTGRES_HOST"),
         "port": os.environ.get("POSTGRES_PORT"),
     }
+
+
+LOCKED_TABLE_MIGRATION = """
+from piccolo.apps.migrations.auto.migration_manager import MigrationManager
+
+from tests_postgres.tables import Thing
+
+ID = "2100-01-01T00:00:00:000000"
+
+
+async def forwards():
+    async def add_column():
+        await Thing.raw("ALTER TABLE thing ADD COLUMN extra INTEGER")
+
+    manager = MigrationManager(migration_id=ID, app_name="tests_postgres")
+    manager.add_raw(add_column)
+    return manager
+"""
 
 
 class TestPostgres(TestCase):
@@ -136,6 +155,44 @@ class TestPostgres(TestCase):
             with self.assertRaisesRegex(MigrationError, "already exists"):
                 run_sync(register_cog(cog_instance, TABLES, config=config))
         self.assertIn("already exists", logs.output[0])
+
+    def test_register_cog_stops_migration_waiting_on_locked_table(self):
+        config = get_connection_info()
+        run_sync(ensure_database_exists(cog_instance, config))
+        run_sync(create_migrations(cog_instance, config=config, is_shell=False))
+        run_sync(run_migrations(cog_instance, config=config))
+        (migration_dir / "tests_postgres_locked_table.py").write_text(
+            LOCKED_TABLE_MIGRATION
+        )
+
+        async def register_while_locked() -> list[str]:
+            """Returns the columns of the table after the lock is released"""
+            conn = await asyncpg.connect(
+                **{**config, "database": db_name(cog_instance)}
+            )
+            try:
+                async with conn.transaction():
+                    await conn.execute("LOCK TABLE thing")
+                    with self.assertRaisesRegex(MigrationError, "longer than 5 sec"):
+                        await register_cog(
+                            cog_instance, TABLES, config=config, migration_timeout=5
+                        )
+                async with conn.transaction():
+                    # Postgres still has the stopped migration's statement queued,
+                    # and this lock is only granted after that one is dealt with
+                    await conn.execute("LOCK TABLE thing")
+                    rows = await conn.fetch(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_name = 'thing'"
+                    )
+            finally:
+                await conn.close()
+            return [row["column_name"] for row in rows]
+
+        with self.assertLogs("red.orm.postgres", "ERROR") as logs:
+            columns = run_sync(register_while_locked())
+        self.assertIn("longer than 5 seconds", logs.output[0])
+        self.assertNotIn("extra", columns)
 
     def test_make_migrations(self):
         run_sync(ensure_database_exists(cog_instance, get_connection_info()))

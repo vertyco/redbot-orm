@@ -10,7 +10,14 @@ from discord.ext import commands
 from piccolo.engine.postgres import PostgresEngine
 from piccolo.table import Table
 
-from .common import get_piccolo_command, get_root, is_unc_path, run_shell
+from .common import (
+    DIAGNOSE_TIMEOUT,
+    MIGRATION_TIMEOUT,
+    get_piccolo_command,
+    get_root,
+    is_unc_path,
+    run_shell,
+)
 from .errors import ConnectionTimeoutError, DirectoryError, MigrationError, UNCPathError
 
 log = logging.getLogger("red.orm.postgres")
@@ -25,6 +32,7 @@ async def register_cog(
     max_size: int = 20,
     min_size: int = 1,
     skip_migrations: bool = False,
+    migration_timeout: float | None = MIGRATION_TIMEOUT,
     extensions: Sequence[str] = (),
 ) -> PostgresEngine:
     """Registers a Discord cog with a database connection and runs migrations.
@@ -37,12 +45,13 @@ async def register_cog(
         max_size (int, optional): Maximum size of the database connection pool. Defaults to 20.
         min_size (int, optional): Minimum size of the database connection pool. Defaults to 1.
         skip_migrations (bool, optional): Whether to skip running migrations. Defaults to False.
+        migration_timeout (float | None, optional): Seconds the migrations may run before they are stopped. None means no limit. Defaults to 600.
         extensions (Sequence[str], optional): Postgres extensions to enable. Defaults to none.
 
     Raises:
         UNCPathError: If the cog path is a UNC path, which is not supported.
         DirectoryError: If the cog files are not in a valid directory.
-        MigrationError: If the migrations fail to run.
+        MigrationError: If the migrations fail to run or run too long.
 
     Returns:
         PostgresEngine: The database engine associated with the registered cog.
@@ -77,7 +86,9 @@ async def register_cog(
     if not skip_migrations:
         log.info("Running migrations, if any")
         try:
-            result = await run_migrations(cog_instance, config, trace, check=True)
+            result = await run_migrations(
+                cog_instance, config, trace, check=True, timeout=migration_timeout
+            )
         except MigrationError as e:
             diagnoses = await diagnose_issues(cog_instance, config)
             log.error(f"One or more migrations failed to run!\n{e}\n{diagnoses}")
@@ -105,6 +116,7 @@ async def run_migrations(
     trace: bool = False,
     *,
     check: bool = False,
+    timeout: float | None = MIGRATION_TIMEOUT,
 ) -> str:
     """Runs database migrations for a given Discord cog.
 
@@ -113,6 +125,7 @@ async def run_migrations(
         config (dict): Database connection details.
         trace (bool, optional): Whether to enable tracing for migrations. Defaults to False.
         check (bool, optional): Whether to raise MigrationError on failure. Defaults to False.
+        timeout (float | None, optional): Seconds to wait before stopping it. None means no limit. Defaults to 600.
 
     Returns:
         str: The result of the migration process, including any output messages.
@@ -127,7 +140,9 @@ async def run_migrations(
     ]
     if trace:
         commands.append("--trace")
-    return await run_shell(cog_instance, commands, False, temp_config, check=check)
+    return await run_shell(
+        cog_instance, commands, False, temp_config, check=check, timeout=timeout
+    )
 
 
 async def reverse_migration(
@@ -135,6 +150,8 @@ async def reverse_migration(
     config: dict[str, t.Any],
     timestamp: str,
     trace: bool = False,
+    *,
+    timeout: float | None = MIGRATION_TIMEOUT,
 ) -> str:
     """Reverses a database migration for a given Discord cog to a specific timestamp.
 
@@ -143,6 +160,7 @@ async def reverse_migration(
         config (dict): Configuration dictionary containing database connection details.
         timestamp (str): The timestamp to which the migration should be reversed.
         trace (bool, optional): Whether to enable tracing for migrations. Defaults to False.
+        timeout (float | None, optional): Seconds to wait before stopping it. None means no limit. Defaults to 600.
 
     Returns:
         str: The result of the reverse migration process, including any output messages.
@@ -159,7 +177,7 @@ async def reverse_migration(
     ]
     if trace:
         commands.append("--trace")
-    return await run_shell(cog_instance, commands, False, temp_config)
+    return await run_shell(cog_instance, commands, False, temp_config, timeout=timeout)
 
 
 async def create_migrations(
@@ -220,12 +238,14 @@ async def diagnose_issues(
         [*get_piccolo_command(), "--diagnose"],
         False,
         temp_config,
+        timeout=DIAGNOSE_TIMEOUT,
     )
     check = await run_shell(
         cog_instance,
         [*get_piccolo_command(), "migrations", "check"],
         False,
         temp_config,
+        timeout=DIAGNOSE_TIMEOUT,
     )
     return f"{diagnoses}\n{check}"
 

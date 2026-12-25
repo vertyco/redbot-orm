@@ -253,6 +253,7 @@ async def register_cog(
     max_size: int = 20,
     min_size: int = 1,
     extensions: Sequence[str] = (),
+    migration_timeout: float | None = 600,
 ) -> PostgresEngine | SQLiteEngine
 ```
 
@@ -265,10 +266,11 @@ async def register_cog(
 | `skip_migrations` | Skip automatic migration execution |
 | `max_size` / `min_size` | Postgres connection pool sizing (ignored for SQLite) |
 | `extensions` | Postgres extensions to enable, e.g. `("pg_trgm",)`. None are enabled by default |
+| `migration_timeout` | Seconds the migrations may run before they are stopped and count as failed. Raise it for a migration that rewrites a very large table, or pass `None` for no limit |
 
 **Returns:** A fully initialized `PostgresEngine` or `SQLiteEngine` with all tables bound.
 
-**Raises:** `MigrationError` when a migration fails, with Piccolo's output as the message. The tables are not bound, so the cog cannot run on tables that don't match its code. Let the error leave `cog_load` and Red will refuse to load the cog. If you catch errors from `register_cog` to fall back to SQLite, let `MigrationError` through: the cog's data is still in Postgres, and SQLite would start empty.
+**Raises:** `MigrationError` when a migration fails or runs longer than `migration_timeout`, with Piccolo's output as the message. The tables are not bound, so the cog cannot run on tables that don't match its code. Let the error leave `cog_load` and Red will refuse to load the cog. If you catch errors from `register_cog` to fall back to SQLite, let `MigrationError` through: the cog's data is still in Postgres, and SQLite would start empty.
 
 ```python
 from redbot_orm import MigrationError, register_cog
@@ -286,11 +288,13 @@ except Exception:
 | Function | Signature |
 | --- | --- |
 | `create_migrations` | `(cog_or_path, *, config=None, trace=False, description=None, is_shell=True) -> str` |
-| `run_migrations` | `(cog_or_path, *, config=None, trace=False) -> str` |
-| `reverse_migration` | `(cog_or_path, *, timestamp, config=None, trace=False) -> str` |
+| `run_migrations` | `(cog_or_path, *, config=None, trace=False, timeout=600) -> str` |
+| `reverse_migration` | `(cog_or_path, *, timestamp, config=None, trace=False, timeout=600) -> str` |
 | `diagnose_issues` | `(cog_or_path, *, config=None) -> str` |
 
 All functions accept `config` to switch between Postgres and SQLite. Set `is_shell=False` in CI/tests to capture output instead of streaming to stdout. Piccolo cannot ask questions in that mode, so create migrations that rename a table or column with `is_shell=True`.
+
+`timeout` is the number of seconds before the command is stopped; `None` means no limit. `diagnose_issues` stops each of its two checks after 60 seconds.
 
 These functions return Piccolo's output whether or not the command worked. Only `register_cog` raises `MigrationError`.
 
@@ -302,6 +306,7 @@ These functions return Piccolo's output whether or not the command worked. Only 
 | `FileNotFoundError: Piccolo package not found!` | Install Piccolo in your environment: `pip install piccolo` |
 | `DirectoryError: Missing db/piccolo_app.py` | Run `redbot-orm scaffold .` in your cog directory first |
 | `MigrationError` | A migration failed and the cog was not registered. The message holds Piccolo's output; pass `trace=True` to `register_cog` for the full traceback |
+| `MigrationError` with `Stopped because it ran longer than 600 seconds` | Another connection is probably holding a lock on the table. Close it and load the cog again. If the migration is only slow, raise `migration_timeout` |
 | Tables not appearing | Ensure tables are: (1) defined in `db/tables.py`, (2) listed in `table_finder()` in `piccolo_app.py`, and (3) passed to `register_cog()` |
 
 ## Running Tests (Optional)

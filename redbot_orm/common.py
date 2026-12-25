@@ -12,6 +12,11 @@ from redbot.core.data_manager import cog_data_path
 
 from .errors import MigrationError
 
+# Default limits in seconds. A migration that rewrites a large table can take
+# minutes, so its limit is only meant to catch one that is stuck.
+MIGRATION_TIMEOUT = 600
+DIAGNOSE_TIMEOUT = 60
+
 
 def get_root(cog_instance: commands.Cog | Path) -> Path:
     """Get the root path of the cog"""
@@ -98,6 +103,8 @@ def get_env(
         env["DB_PATH"] = str(cog_data_path(cog_instance) / "db.sqlite")
     if is_windows():
         env["PYTHONIOENCODING"] = "utf-8"
+    # Otherwise a command that gets stopped loses the output it had buffered
+    env["PYTHONUNBUFFERED"] = "1"
     if postgres_config is not None:
         env["POSTGRES_USER"] = postgres_config.get("user", "postgres")
         env["POSTGRES_PASSWORD"] = postgres_config.get("password", "postgres")
@@ -130,6 +137,7 @@ async def run_shell(
     postgres_config: dict[str, t.Any] | None = None,
     *,
     check: bool = False,
+    timeout: float | None = None,
 ) -> str:
     """Run a command in a separate thread
 
@@ -139,18 +147,27 @@ async def run_shell(
 
     With check=True a command that fails raises MigrationError with everything
     it printed. Otherwise a failure looks the same as success to the caller.
+
+    A command that runs longer than timeout seconds is stopped and counts as
+    failed. A line that says so is added to the output.
     """
 
     def _exe() -> str:
         # Passing the list without a shell keeps arguments with spaces intact
-        res = subprocess.run(
-            commands,
-            stdin=None if is_shell else subprocess.DEVNULL,
-            stdout=sys.stdout if is_shell else subprocess.PIPE,
-            stderr=sys.stdout if is_shell else subprocess.PIPE,
-            cwd=str(get_root(cog_instance)),
-            env=get_env(cog_instance, postgres_config),
-        )
+        try:
+            res = subprocess.run(
+                commands,
+                stdin=None if is_shell else subprocess.DEVNULL,
+                stdout=sys.stdout if is_shell else subprocess.PIPE,
+                stderr=sys.stdout if is_shell else subprocess.PIPE,
+                cwd=str(get_root(cog_instance)),
+                env=get_env(cog_instance, postgres_config),
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as e:
+            notice = f"\nStopped because it ran longer than {timeout:g} seconds\n"
+            output = (e.stdout or b"") + notice.encode()
+            res = subprocess.CompletedProcess(commands, 1, output, e.stderr)
         if check and res.returncode != 0:
             # Piccolo prints most errors to stdout, but a crash goes to stderr
             output = (res.stdout or b"") + (res.stderr or b"")

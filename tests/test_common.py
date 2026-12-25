@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import sysconfig
+import time
 import typing as t
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -197,6 +198,41 @@ def test_register_cog_raises_when_piccolo_crashes(cog: Path) -> None:
     (cog / "db" / "tables.py").write_text("class Example(")
     with pytest.raises(MigrationError, match="SyntaxError"):
         asyncio.run(register_cog(cog, []))
+
+
+def new_stuck_migration(cog: Path) -> None:
+    """Create a migration that takes a minute to run"""
+    new_migration(cog, "initial", False)
+    file = next((cog / "db" / "migrations").glob("mycog_*.py"))
+    migration = file.read_text()
+    start = "async def forwards():\n"
+    assert start in migration
+    file.write_text(
+        migration.replace(start, f"{start}    import time\n\n    time.sleep(60)\n")
+    )
+
+
+def test_register_cog_stops_a_stuck_migration(
+    cog: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    new_stuck_migration(cog)
+    started = time.monotonic()
+    with pytest.raises(MigrationError, match="longer than 5 seconds"):
+        asyncio.run(register_cog(cog, [], migration_timeout=5))
+    assert time.monotonic() - started < 50
+    assert not has_example_table(cog)
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert "longer than 5 seconds" in errors[0]
+
+
+def test_stopped_command_returns_what_it_printed(cog: Path) -> None:
+    command = [sys.executable, "-c", "print('step 1'); import time; time.sleep(60)"]
+    started = time.monotonic()
+    output = asyncio.run(run_shell(cog, command, False, timeout=3))
+    assert time.monotonic() - started < 50
+    assert "step 1" in output
+    assert "longer than 3 seconds" in output
 
 
 def test_failed_migration_output_has_no_color_codes(cog: Path) -> None:
